@@ -8,6 +8,7 @@
 extern void qasmParser(std::ifstream &inFile, std::vector<GateType> &gates, std::vector<std::vector<int> > &qubits, int &n);
 extern void careSetParser(std::ifstream &inFile, std::vector<std::string>& careSet);
 extern void weightFunParser(std::ifstream &inFile, std::vector<std::pair<std::vector<std::string>, std::pair<int, int>>>& weightFun);
+extern void elideSwaps(std::vector<std::vector<GateType>> &gates, std::vector<std::vector<std::vector<int>>> &qubits, int n);
 
 
 int main(int argc, char **argv)
@@ -153,6 +154,9 @@ int main(int argc, char **argv)
             return 0;
         }
     }
+
+    // remove SWAP gates (full equivalence only; see swapElim.cpp)
+    if (p == 0) elideSwaps(gates, qubits, n);
 
     // parse care set    // can be omitted, default: universal set
     std::vector<std::string> careSet;
