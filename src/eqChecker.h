@@ -2,6 +2,7 @@
 #define _EQCHECKER_H_
 
 #include "bddSystem.h"
+#include <utility>
 
 
 enum class EqType 
@@ -49,6 +50,7 @@ private:
     int _ratio;                                             // gate count ratio. |circuit2|/|circuit1|
     int _isEq;                                              // if the result is equivalent or not.
     bool _isGatesSwap;                                      // if circuit1 and circuit2 are swapped.
+    std::vector<std::pair<int, int>> _unreverted;           // (circuit, qubit): ancilla not returned to |0>
     EqType _eqType;                                         // the equivalence checking type (Feq/Peq/PeqS)  
     
     int _nQd;                                               // #data qubits. (n_d in the paper)
@@ -75,6 +77,7 @@ private:
     void clearCleanAnc(int ithCircuit, int start, int end);
     bool checkDAnc(int ithCircuit);
     bool checkRCAnc(int ithCircuit);
+    void recordUnreverted(int ithMatrix, int ithCircuit, bool rows, bool cols);
     void prepare_init(int ithCircuit);
     void extract(int ithCircuit);
     void checkPeq();

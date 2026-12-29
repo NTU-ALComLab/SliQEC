@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <stack>
 #include "eqChecker.h"
 
@@ -102,7 +103,9 @@ void EquivalenceChecker::check()
             _nQkd = 0;
             
             // check reverted ancilla qubits & view reverted ancilla qubits as garbage qubits
-            if (!checkRCAnc(0) || !checkRCAnc(1))
+            bool isReverted0 = checkRCAnc(0);
+            bool isReverted1 = checkRCAnc(1);
+            if (!isReverted0 || !isReverted1)
             {
                 _isEq = -1;
                 _nQkc = _io_backup[0];
@@ -550,6 +553,8 @@ bool EquivalenceChecker::checkRCAnc(int ithCircuit){
             if (copy != _allBDD[ithCircuit][i][j])
             {
                 Cudd_RecursiveDeref(_ddManager, copy);
+                if (_isReorder) Cudd_AutodynDisable(_ddManager);
+                recordUnreverted(ithCircuit, ithCircuit, true, true);
                 return false;
             }
                 
@@ -1661,6 +1666,49 @@ void EquivalenceChecker::checkCleanAncMiter()
 
     calculateMiter();
     checkFeq();
+
+    // The range of M is V(S) and that of M^dagger is U(S): a row (column) of M with ancilla q
+    // in |1> is nonzero iff one circuit (the other) leaves q in |1> for a clean input.
+    if (_isEq == 0)
+    {
+        recordUnreverted(0, 0, true, false);
+        recordUnreverted(0, 1, false, true);
+        if (!_unreverted.empty()) _isEq = -1;
+    }
+}
+
+/**Function*************************************************************
+
+  Synopsis    [Record the reverted ancillas that a matrix does not return to |0>.]
+
+  Description [Ancilla q (one of the last nQkr qubits) is recorded with the circuit
+               _gates[ithCircuit] when a bit slice of _allBDD[ithMatrix] is nonzero where q's
+               row variable (rows) or column variable (cols) is 1. printResult lists them.]
+
+  SideEffects []
+
+  SeeAlso     [checkRCAnc, checkCleanAncMiter]
+
+***********************************************************************/
+void EquivalenceChecker::recordUnreverted(int ithMatrix, int ithCircuit, bool rows, bool cols)
+{
+    int circuit = ((ithCircuit == 0) != _isGatesSwap) ? 1 : 2;  // as given on the command line
+    for (int q = _n - _nQkr; q < _n; ++q)
+    {
+        DdNode *rowIsZero = Cudd_Not(Cudd_bddIthVar(_ddManager, q));
+        DdNode *colIsZero = Cudd_Not(Cudd_bddIthVar(_ddManager, q + _n));
+        bool isSet = false;
+        for (int i = 0; i < _w && !isSet; ++i)
+        {
+            for (int j = 0; j < _r && !isSet; ++j)
+            {
+                DdNode *f = _allBDD[ithMatrix][i][j];
+                isSet = (rows && !Cudd_bddLeq(_ddManager, f, rowIsZero))
+                     || (cols && !Cudd_bddLeq(_ddManager, f, colIsZero));
+            }
+        }
+        if (isSet) _unreverted.push_back({circuit, q});
+    }
 }
 
 /**Function*************************************************************
@@ -1704,7 +1752,15 @@ void EquivalenceChecker::printResult() const
 
              if (_isEq == 1)  std::cout << "Yes\n";
         else if (_isEq == 0)  std::cout << "No\n";
-        else if (_isEq == -1) std::cout << "No (unreverted ancilla qubits)\n";
+        else if (_isEq == -1)
+        {
+            std::vector<std::pair<int, int>> unreverted = _unreverted;
+            std::sort(unreverted.begin(), unreverted.end());
+            std::cout << "No (unreverted ancilla qubits";
+            for (size_t k = 0; k < unreverted.size(); ++k)
+                std::cout << (k ? ", " : ": ") << "q[" << unreverted[k].second << "] in circuit" << unreverted[k].first;
+            std::cout << ")\n";
+        }
         else                  std::cerr << "Unknown equivalence result\n";
     }
     std::cout << "}" << std::endl;
