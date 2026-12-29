@@ -527,9 +527,14 @@ bool EquivalenceChecker::checkRCAnc(int ithCircuit){
                 DdNode *column_variable = Cudd_bddIthVar(_ddManager, ith_var + _n);
                 Cudd_Ref(column_variable);
                     
-                DdNode *temp_00;
-                temp_00 = Cudd_bddAnd(_ddManager, Cudd_bddAnd(_ddManager, _allBDD[ithCircuit][i][j], Cudd_Not(row_variable)), Cudd_Not(column_variable));
+                // AND into copy, so that every reverted ancilla is checked, and reference the
+                // inner result (left at reference count 0, it breaks the next garbage collection)
+                DdNode *temp_0, *temp_00;
+                temp_0 = Cudd_bddAnd(_ddManager, copy, Cudd_Not(row_variable));
+                Cudd_Ref(temp_0);
+                temp_00 = Cudd_bddAnd(_ddManager, temp_0, Cudd_Not(column_variable));
                 Cudd_Ref(temp_00);
+                Cudd_RecursiveDeref(_ddManager, temp_0);
                 Cudd_RecursiveDeref(_ddManager, copy);
                 copy = temp_00;
                 
