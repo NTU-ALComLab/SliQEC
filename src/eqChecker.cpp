@@ -51,7 +51,7 @@ EquivalenceChecker::EquivalenceChecker
     }
 
     // compute ratio
-    _ratio = round(((double) _gates[1].size()) / ((double) _gates[0].size()));
+    _ratio = _gates[0].empty() ? 0 : round(((double) _gates[1].size()) / ((double) _gates[0].size()));
 }
 
 /**Function*************************************************************
@@ -329,7 +329,8 @@ void EquivalenceChecker::calculateMiter()
             cntCir0++;
         }
         // apply ratio gate(s) from gates[1]
-        while(  cntCir1 * _gates[0].size() < cntCir0 * _gates[1].size()  &&  cntCir1 < _gates[1].size()   )  
+        // once gates[0] is done (or empty), apply the rest of gates[1]
+        while(  (cntCir1 * _gates[0].size() < cntCir0 * _gates[1].size() || cntCir0 == _gates[0].size())  &&  cntCir1 < _gates[1].size()   )
         {
             applyGate(0, _gates[1][cntCir1], _qubits[1][cntCir1], true);
             cntCir1++;
