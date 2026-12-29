@@ -51,7 +51,7 @@ EquivalenceChecker::EquivalenceChecker
     }
 
     // compute ratio
-    _ratio = round(((double) _gates[1].size()) / ((double) _gates[0].size()));
+    _ratio = _gates[0].empty() ? 0 : round(((double) _gates[1].size()) / ((double) _gates[0].size()));
 }
 
 /**Function*************************************************************
@@ -72,6 +72,10 @@ void EquivalenceChecker::check()
     {
         calculateMiter();
         checkFeq();
+    }
+    else if (isCleanAncillaCase())
+    {
+        checkCleanAncMiter();
     }
     else
     {
@@ -329,7 +333,8 @@ void EquivalenceChecker::calculateMiter()
             cntCir0++;
         }
         // apply ratio gate(s) from gates[1]
-        while(  cntCir1 * _gates[0].size() < cntCir0 * _gates[1].size()  &&  cntCir1 < _gates[1].size()   )  
+        // once gates[0] is done (or empty), apply the rest of gates[1]
+        while(  (cntCir1 * _gates[0].size() < cntCir0 * _gates[1].size() || cntCir0 == _gates[0].size())  &&  cntCir1 < _gates[1].size()   )
         {
             applyGate(0, _gates[1][cntCir1], _qubits[1][cntCir1], true);
             cntCir1++;
@@ -1587,6 +1592,75 @@ void EquivalenceChecker::checkPeqS()
     Cudd_RecursiveDeref(_ddManager, mask);
     _isEq = true;
     return;
+}
+
+/**Function*************************************************************
+
+  Synopsis    [Whether --p 1 is the clean-ancilla case.]
+
+  Description [Every data qubit propagates and every clean ancilla is reverted:
+               nQm = nQw = nQg = nQkd = 0, nQp = nQd, nQkr = nQkc, no care set.]
+
+  SideEffects []
+
+  SeeAlso     [checkCleanAncMiter]
+
+***********************************************************************/
+bool EquivalenceChecker::isCleanAncillaCase() const
+{
+    return _eqType == EqType::SPeq && _nQm == 0 && _nQw == 0 && _nQg == 0 && _nQkd == 0
+           && _nQp == _nQd && _nQkr == _nQkc && _careSet.empty();
+}
+
+/**Function*************************************************************
+
+  Synopsis    [Check the clean-ancilla case with an interleaved miter.]
+
+  Description [Builds M = V P U^dagger with calculateMiter, starting from the projector P
+               onto "every ancilla in |0>" (the identity AND x_q = y_q = 0 for each ancilla
+               q) instead of the identity, and checks with checkFeq that every bit slice is P
+               or 0, i.e. M = cP. This holds iff both circuits map S = range(P) onto S and
+               agree on S up to a global phase: the range of M is V(S), so M = cP forces
+               V(S) = S, likewise U(S) = S, and then V s = c U s on S. M is never 0 (its rank
+               is dim S).]
+
+  SideEffects [Replaces _identityNode by P.]
+
+  SeeAlso     [calculateMiter, checkFeq]
+
+***********************************************************************/
+void EquivalenceChecker::checkCleanAncMiter()
+{
+    DdNode *mask = Cudd_ReadOne(_ddManager);
+    Cudd_Ref(mask);
+    for (int q = _nQd; q < _n; ++q)
+    {
+        for (int v = q; v <= q + _n; v += _n)  // row variable q, column variable q + n
+        {
+            DdNode *tmp = Cudd_bddAnd(_ddManager, mask, Cudd_Not(Cudd_bddIthVar(_ddManager, v)));
+            Cudd_Ref(tmp);
+            Cudd_RecursiveDeref(_ddManager, mask);
+            mask = tmp;
+        }
+    }
+    for (int i = 0; i < _w; ++i)
+    {
+        for (int j = 0; j < _r; ++j)
+        {
+            DdNode *tmp = Cudd_bddAnd(_ddManager, _allBDD[0][i][j], mask);
+            Cudd_Ref(tmp);
+            Cudd_RecursiveDeref(_ddManager, _allBDD[0][i][j]);
+            _allBDD[0][i][j] = tmp;
+        }
+    }
+    DdNode *proj = Cudd_bddAnd(_ddManager, _identityNode, mask);
+    Cudd_Ref(proj);
+    Cudd_RecursiveDeref(_ddManager, _identityNode);
+    _identityNode = proj;
+    Cudd_RecursiveDeref(_ddManager, mask);
+
+    calculateMiter();
+    checkFeq();
 }
 
 /**Function*************************************************************

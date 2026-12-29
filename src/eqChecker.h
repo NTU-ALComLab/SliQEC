@@ -79,6 +79,8 @@ private:
     void extract(int ithCircuit);
     void checkPeq();
     void checkPeqS();
+    bool isCleanAncillaCase() const;
+    void checkCleanAncMiter();
     void printResult() const;
 
     // Clean up EquivalenceChecker
